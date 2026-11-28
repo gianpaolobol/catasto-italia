@@ -1,0 +1,2 @@
+// [Codex] Optional offline shell.
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});

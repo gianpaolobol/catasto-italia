@@ -108,3 +108,5 @@ Segue la versione **1.1.0** (`LINEE_GUIDA.md`).
 - 2026-11-28 [Codex] Verifica fonti DOCFA/SISTER collegata al gate #77. Cloud Browser fermo prima di SPID, archivio BO e pacchetti DOCFA da acquisire. XML documentato dall’Agenzia, disponibilità nel profilo e accesso applicativo professionale da verificare.
 
 - 2026-11-28 [Codex] Recuperati da fonti pubbliche sei modelli DXF e archivio BO storico DOCFA 3.01 del 2002, CRC e impronte verificati. Installer 4.00.5, RTF e BO vigente ancora da acquisire. Riscontri nel registro sviluppo, gate #77 aperto.
+
+- 2026-11-28 [Codex] Priorità web-first: target statico browser e trasporto Worker proposti su ramo dedicato; dipendenze, lockfile, test, build e pubblicazione ancora da verificare. Gate #77 aperto.

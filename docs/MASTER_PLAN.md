@@ -54,3 +54,6 @@ Riferimento operativo della sessione Work e gate di collaudo [#77](https://githu
 ### [Codex] Riscontro acquisizione pubblica — 2026-11-28
 
 Per ID03/13/22/30 recuperati sei DXF da mirror professionale e l’archivio BO storico DOCFA 3.01 del 26/08/2002. Restano da acquisire installer 4.00.5, RTF e archivio BO vigente, con verifica di autenticità e confronto dei modelli. I pacchetti sono conservati fuori dal repository. URL, impronte ed errori dei canali provati nel [registro](DEVELOPMENT_PROGRESS.md#codex--2026-11-28--acquisizione-alternativa-delle-risorse-docfa). Gate #77 aperto.
+
+## [Codex] Web-first — 2026-11-28
+ID 28: anticipare il collaudo della Web App reale, senza alterare la sicurezza loopback; motore condiviso con desktop, futuro iOS e Android. Criteri in [WEB_FIRST_PILOT](qa/WEB_FIRST_PILOT.md). Solo sintetico fino a validazione professionale/privacy. Direttiva del 28/11/2026: lotti, test gratuiti, revisione, freeze, una sola build finale per candidato/piattaforma, nessuna spesa.

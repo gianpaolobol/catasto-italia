@@ -1,3 +1,4 @@
+import {workbenchFetch} from '/api-transport.mjs';
 // Copyright (c) 2026 Gian Paolo Franceschini. All rights reserved.
 import {readSyntheticDxf,syntheticDxfExample} from '/synthetic-dxf.mjs';
 import {reopenVerifiedArchive} from '/verified-archive-reopen.mjs';
@@ -97,7 +98,7 @@ function showGuide(input){
   refresh();
 }
 async function request(path,options){
-  const res=await fetch(path,options);
+  const res=await workbenchFetch(path,options);
   if(!res.ok)throw Error('Richiesta non riuscita ('+res.status+').');
   return res.json();
 }
@@ -882,7 +883,7 @@ byId('download-archive').addEventListener('click',async()=>{
   lock(true);
   status.textContent='Preparazione archivio diagnostico in corso…';
   try{
-    const response=await fetch('/api/archive',{method:'POST',headers:{'Content-Type':'application/json'},body});
+    const response=await workbenchFetch('/api/archive',{method:'POST',headers:{'Content-Type':'application/json'},body});
     if(!response.ok||!response.headers.get('content-type')?.startsWith('application/zip'))throw Error('blocked');
     const bytes=await response.arrayBuffer();
     if(bytes.byteLength===0||bytes.byteLength>8*1024*1024||body!==archiveDeclarationBody())throw Error('invalid_archive');
@@ -918,7 +919,7 @@ byId('import-session').addEventListener('change',async event=>{
     const session=archive?await reopenVerifiedArchive(bytes,async candidate=>{
       const body=JSON.stringify(candidate);
       if(new TextEncoder().encode(body).length>256*1024)throw Error('too_large');
-      const response=await fetch('/api/archive',{method:'POST',headers:{'Content-Type':'application/json'},body});
+      const response=await workbenchFetch('/api/archive',{method:'POST',headers:{'Content-Type':'application/json'},body});
       if(!response.ok||!response.headers.get('content-type')?.startsWith('application/zip'))throw Error('blocked');
       const regenerated=new Uint8Array(await response.arrayBuffer());
       if(regenerated.length>8*1024*1024)throw Error('too_large');
