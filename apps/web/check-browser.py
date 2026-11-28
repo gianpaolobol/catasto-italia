@@ -44,7 +44,10 @@ def sha(data):
 
 
 def run(engine, executable):
-    # Refuse missing/stale inputs rather than silently generate a new artifact.
+    if not __debug__:
+        raise RuntimeError("Run without Python optimization; assertions are acceptance gates")
+    expect.set_options(timeout=30000)
+    # Refuse missing inputs rather than silently generate a new artifact.
     lock = ROOT / "apps/web/package-lock.json"
     if not lock.is_file() or not all((DIST / f).is_file() for f in ASSETS):
         raise RuntimeError("Reviewed lockfile and existing complete static build required")
@@ -106,7 +109,7 @@ def run(engine, executable):
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.set_default_timeout(30000)
             page.goto(url)
-            page.evaluate("async () => { await navigator.serviceWorker.ready; }")
+            page.wait_for_function("async () => Boolean((await navigator.serviceWorker.getRegistration())?.active)", timeout=30000)
             page.reload()
             page.wait_for_function("navigator.serviceWorker.controller !== null")
 
