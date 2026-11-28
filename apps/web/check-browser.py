@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Gian Paolo Franceschini. All rights reserved.
+# [Codex] Actual static PWA gate. No mock, no build, no public server.
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[2]
+DIST = ROOT / "apps/web/dist"
+ASSETS = {"index.html", "client.js", "worker.js", "register.js", "sw.js",
+          "manifest.webmanifest", "icon.svg", "LICENSE", "RIGHTS_NOTICE.md",
+          "THIRD_PARTY_NOTICES.txt"}
+SCENARIOS = ("fusion", "division", "new_construction", "internal_distribution",
+             "destination_change", "enlargement")
+CSP = "default-src 'none'; script-src 'self'; connect-src 'none'; worker-src 'self'"
+NODE = """
+import {dispatchWorkbench as dispatch} from './packages/workbench/api-dispatch.mjs';
+import {readFileSync} from 'node:fs';
+const session=JSON.parse(readFileSync(0,'utf8'));
+const report=dispatch('POST','/api/report',session.request.draft);
+const zip=dispatch('POST','/api/archive',session);
+const dossier=dispatch('POST','/api/dossier',session.request);
+if(report.status!==200||zip.status!==200||dossier.status!==200)throw Error('Node comparison failed');
+process.stdout.write(JSON.stringify({report:JSON.parse(report.body),zip:Buffer.from(zip.body).toString('base64'),html:JSON.parse(dossier.body).html}));
+"""
+
+
+def compare_node(session_bytes):
+    return json.loads(subprocess.run(
+        ["node", "--input-type=module", "-e", NODE], cwd=ROOT, input=session_bytes,
+        capture_output=True, check=True, timeout=45).stdout)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def run(engine, executable):
+    # Refuse missing/stale inputs rather than silently generate a new artifact.
+    lock = ROOT / "apps/web/package-lock.json"
+    if not lock.is_file() or not all((DIST / f).is_file() for f in ASSETS):
+        raise RuntimeError("Reviewed lockfile and existing complete static build required")
+    assets = {f: (DIST / f).read_bytes() for f in ASSETS}
+    if any(not data for data in assets.values()):
+        raise RuntimeError("Empty static asset")
+    requests, rejected = [], []
+    types = {".js": "text/javascript", ".html": "text/html; charset=utf-8",
+             ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
+
+    class StaticOnly(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            rejected.append(("POST", self.path))
+            self.send_error(405)
+
+        def do_GET(self):
+            name = "index.html" if self.path == "/pilot/" else self.path.removeprefix("/pilot/")
+            if not self.path.startswith("/pilot/") or name not in assets:
+                rejected.append(("GET", self.path))
+                self.send_error(404)
+                return
+            requests.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", types.get(Path(name).suffix, "text/plain"))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            if name == "worker.js":
+                self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Content-Length", str(len(assets[name])))
+            self.end_headers()
+            self.wfile.write(assets[name])
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), StaticOnly)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/pilot/"
+    result = {"engine": engine, "lockSha256": sha(lock.read_bytes()),
+              "assets": {f: sha(data) for f, data in sorted(assets.items())}, "cases": []}
+    try:
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+            launcher = getattr(playwright, engine)
+            browser = launcher.launch(**({"executable_path": executable} if executable else {}))
+            result["browserVersion"] = browser.version
+            context = browser.new_context(accept_downloads=True, viewport={"width": 390, "height": 844})
+            unexpected, errors = [], []
+            allowed = {url, *(url + name for name in ASSETS)}
+
+            def observe(request):
+                if not request.url.startswith(("blob:", "data:")) and (
+                    request.method != "GET" or request.url not in allowed
+                ):
+                    unexpected.append((request.method, request.url))
+
+            context.on("request", observe)
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.set_default_timeout(30000)
+            page.goto(url)
+            page.evaluate("async () => { await navigator.serviceWorker.ready; }")
+            page.reload()
+            page.wait_for_function("navigator.serviceWorker.controller !== null")
+
+            def status(text):
+                expect(page.locator("#status")).to_contain_text(text)
+
+            def click(id):
+                control = page.locator("#" + id)
+                expect(control).to_be_enabled()
+                control.click()
+
+            def download(id):
+                with page.expect_download() as item:
+                    click(id)
+                path = Path(tmp) / item.value.suggested_filename
+                item.value.save_as(path)
+                return path
+
+            def load(scenario):
+                page.locator("#scenario").select_option(scenario)
+                click("load")
+                status("Esempio sintetico caricato")
+                click("analyze")
+                status("Analisi diagnostica completata")
+                expect(page.locator("#save-session")).to_be_enabled()
+
+            def reopen(path, message):
+                page.locator("#import-session").set_input_files(str(path))
+                status(message)
+
+            for scenario in SCENARIOS:
+                load(scenario)
+                report = json.loads(download("download").read_bytes())
+                assert report["state"] == "research_candidate" and report["canExport"] is False
+                session = download("save-session")
+                session_bytes = session.read_bytes()
+                assert json.loads(session_bytes)["request"]["draft"]["input"]["scenario"] == scenario
+                reference = compare_node(session_bytes)
+                assert report == reference["report"], scenario + ": report differs from Node"
+                click("download-dossier")
+                status("Dossier pronto")
+                html = download("save-prepared-dossier").read_bytes()
+                assert html == reference["html"].encode("utf-8"), scenario + ": HTML differs"
+                click("download-archive")
+                status("Archivio pronto")
+                archive = download("save-prepared-archive")
+                data = archive.read_bytes()
+                assert data == base64.b64decode(reference["zip"]), scenario + ": ZIP differs"
+                reopen(session, "Sessione sintetica ripristinata")
+                reopen(archive, "Archivio sintetico verificato e ripristinato")
+                assert json.loads(download("download").read_bytes()) == report
+                corrupted = Path(tmp) / "altered.zip"
+                altered = bytearray(data)
+                altered[len(altered)//2] ^= 1
+                corrupted.write_bytes(altered)
+                reopen(corrupted, "Sessione non valida")
+                assert json.loads(download("download").read_bytes()) == report
+                result["cases"].append({"scenario": scenario, "archiveSha256": sha(data),
+                                        "reportParity": True, "htmlParity": True,
+                                        "jsonZipReopen": True, "tamperRejected": True})
+
+            before = len(requests)
+            context.set_offline(True)
+            page.reload(wait_until="load")
+            load("fusion")
+            assert json.loads(download("download").read_bytes())["state"] == "research_candidate"
+            assert len(requests) == before, "Offline generated a server request"
+            assert not rejected and not unexpected and not errors, (rejected, unexpected, errors)
+            result["offline"] = True
+            result["unexpectedRequests"] = 0
+            result["pageErrors"] = 0
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
+    parser.add_argument("--executable", default=os.environ.get("CATASTO_BROWSER"))
+    args = parser.parse_args()
+    print(json.dumps(run(args.engine, args.executable), indent=2))
