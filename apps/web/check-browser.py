@@ -45,7 +45,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def run(engine, executable, width=390):
+def run(engine, executable, width=390, corpus=False):
     if not __debug__:
         raise RuntimeError("Run without Python optimization; assertions are acceptance gates")
     expect.set_options(timeout=30000)
@@ -186,6 +186,64 @@ def run(engine, executable, width=390):
                                         "reportParity": True, "htmlParity": True,
                                         "jsonZipReopen": True, "tamperRejected": True})
 
+
+            if corpus:
+                # The very same fixtures and independent expectations as the Node 108+108 gate.
+                # No synthetic worker, no endpoint mock and no alternate browser build.
+                reference = subprocess.run(
+                    ["node", "apps/web/corpus-reference.mjs"], cwd=ROOT,
+                    capture_output=True, check=True, timeout=180)
+                matrix = [json.loads(line) for line in reference.stdout.splitlines() if line]
+                assert len(matrix) == 108 and len({row["id"] for row in matrix}) == 108
+                corpus_results = []
+                for row in matrix:
+                    session_path = Path(tmp) / "corpus-session.json"
+                    session_path.write_text(json.dumps(row["session"], ensure_ascii=False), encoding="utf-8")
+                    reopen(session_path, "Sessione sintetica ripristinata")
+                    click("download-archive")
+                    status("Archivio pronto")
+                    archive = download("save-prepared-archive")
+                    data = archive.read_bytes()
+                    assert sha(data) == row["archiveSha256"], row["id"] + ": ZIP differs from Node"
+                    reopen(archive, "Archivio sintetico verificato e ripristinato")
+                    assert json.loads(download("download").read_bytes()) == row["report"]
+                    altered = bytearray(data)
+                    altered[-1] ^= 1
+                    altered_path = Path(tmp) / "corpus-altered.zip"
+                    altered_path.write_bytes(altered)
+                    reopen(altered_path, "Sessione non valida")
+                    # Independently exercise the shipped worker with contradictory evidence.
+                    # The response must block the proposal, archive and geometry handoff.
+                    result_bad = page.evaluate("""async (bad) => {
+                      const w = new Worker('./worker.js', {type:'module'});
+                      let id=0;
+                      const call=(path,body)=>new Promise((resolve,reject)=>{
+                        const current=++id;
+                        const timer=setTimeout(()=>reject(Error('worker timeout')),20000);
+                        w.onmessage=e=>{
+                          if(e.data.id!==current)return;
+                          clearTimeout(timer);resolve(e.data);
+                        };
+                        w.onerror=e=>{clearTimeout(timer);reject(Error(e.message||'worker error'));};
+                        w.postMessage({id:current,method:'POST',path,body:JSON.stringify(body)});
+                      });
+                      try{
+                        const report=await call('/api/report',bad.request.draft);
+                        const archive=await call('/api/archive',bad);
+                        const handoff=await call('/api/geometry-handoff',{target:'mpe',session:bad});
+                        return {reportStatus:report.status,report:JSON.parse(report.body),
+                                archiveStatus:archive.status,handoffStatus:handoff.status};
+                      }finally{w.terminate();}
+                    }""", row["bad"])
+                    assert result_bad == {"reportStatus": 200, "report": row["blocked"],
+                                          "archiveStatus": 400, "handoffStatus": 400}, row["id"]
+                    # Rejection must leave the previously verified practice unchanged.
+                    assert json.loads(download("download").read_bytes()) == row["report"]
+                    corpus_results.append({"id": row["id"], "archiveSha256": sha(data),
+                                           "reportParity": True, "zipReopen": True,
+                                           "tamperRejected": True, "contradictionBlocked": True})
+                result["corpus"] = corpus_results
+
             before = len(requests)
             context.set_offline(True)
             page.reload(wait_until="load")
@@ -216,5 +274,6 @@ if __name__ == "__main__":
     parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
     parser.add_argument("--executable", default=os.environ.get("CATASTO_BROWSER"))
     parser.add_argument("--width", type=int, choices=(390, 1280), default=390)
+    parser.add_argument("--corpus", action="store_true", help="Run exact 108+108 acceptance matrix in real browser")
     args = parser.parse_args()
-    print(json.dumps(run(args.engine, args.executable, args.width), indent=2))
+    print(json.dumps(run(args.engine, args.executable, args.width, args.corpus), indent=2))
