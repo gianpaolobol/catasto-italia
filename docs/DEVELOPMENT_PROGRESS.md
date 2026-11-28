@@ -408,3 +408,19 @@ Mandato Work «Catasto Italia: fonti DOCFA, SISTER e accesso SPID» collegato al
 Per qualificare un possibile accesso applicativo per lo studio, chiedere all’Agenzia se il profilo professionale può integrare visure XML, quale convenzione lo prevede e dove reperire specifiche, schema ed eventuale ambiente di prova. Richiesta da sottoporre al titolare prima di qualsiasi contatto.
 
 Esito: accesso SPID, acquisizione dei quattro file, disponibilità XML nel profilo e interfaccia applicativa professionale da verificare. Il gate #77 resta aperto. Nessuna sessione autenticata, raccolta di credenziali, visura reale, spesa, firma o trasmissione. Controllo mappa e diario del registro centrale non completabile (404 via GitHub).
+
+## [Codex] — 2026-11-28 — acquisizione alternativa delle risorse DOCFA
+
+Rif. #77 e MASTER_PLAN ID03/13/22/30. La PR #85 è ora integrata. Proseguita la ricerca pubblica e provati download effettivi.
+
+| Pacchetto | Esito verificato | Limite da risolvere |
+|---|---|---|
+| Modelli DXF | Scaricati 10.038 byte da https://www.scalici.it/files/modelli.zip, pagina https://www.scalici.it/catasto-fabbricati.html. Sei DXF A3/A4 alle scale 100/200/500. CRC ZIP e struttura ASCII di base superati. SHA-256 `fddd2c828a67f77d0a474c8b8be9a5924367e96907771cb4f52631d9030222bf`. | Mirror professionale, confronto con gli originali ufficiali e prova nel software ancora aperti. |
+| Archivio Bologna storico | Scaricati 100.881 byte dal [Collegio Geometri Forlì-Cesena](https://www.colgeofc.it/archivi-software), [download](https://www.colgeofc.it/download/docfa-301archivio-tariffe-e-prospetti-della-provincia-di-bolognaaggiornato-al-26-08-2002/20). Nove DAT, incluso BO-TAR.DAT. CRC ZIP superati. SHA-256 `a339ef6b6061dd8364d9309271e13f3f21124b1ebd0a6b2e19835d5b27ccb636`. | La pagina dichiara DOCFA 3.01, aggiornamento 26/08/2002. Archivio vigente ancora da acquisire. |
+| Installer 4.00.5 e tracciati RTF | Collegamenti ufficiali confermati tramite estrazione della scheda DOCFA 4.00.5. GET effettive fallite su entrambi i server pubblicati. | Byte originali e controlli di autenticità da acquisire. Il nome storico del ZIP RTF resta tracciati-docfa4003.zip. |
+
+Risposta diagnostica dei download ufficiali nel runtime, HTTP 503 con `upstream connect error or disconnect/reset before headers. reset reason: remote connection failure`. Selettore BO con lo stesso esito. Estrazione alternativa dei binari e del selettore con target_unreachable. Installer provato nel Cloud Browser, errore net::ERR_HTTP2_PROTOCOL_ERROR. Le successive operazioni del browser sono state fermate dalla revisione automatica delle origini. Il collegamento FTP storico pubblicato da GeoLIVE non è gestito dal trasporto runtime disponibile (unknown url type: socks5h).
+
+Ricerca con due motori, ricerca TinyFish, nomi esatti dei pacchetti, pubblicazioni di collegi, catalogo GeoLIVE, guide Windows/macOS, repository pubblici GitHub e catalogo Internet Archive. Le pagine aggiuntive individuate rimandano ai server ufficiali oppure trattano versioni/prodotti diversi. Il thread TopGeometri sulle copie recenti di Bologna riguarda TAF/DIS Pregeo. I due ZIP e un manifest dettagliato sono conservati esternamente al repository, con SHA-256 dei singoli membri e limiti documentati.
+
+Punto di ripresa per ID03/13/22/30, acquisire installer, RTF e BO vigente da un download pubblico funzionante, verificare firma Sogei dell’installer e confrontare i DXF del mirror, quindi seguire il preflight locale già implementato. Gate #77 aperto. Revisione documentale sequenziale, nessuna prova DOCFA professionale.
