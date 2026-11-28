@@ -1,5 +1,6 @@
 // [Codex] Local static artifact, no server endpoint or document upload.
 import {build} from 'esbuild';
+import {appIcon} from './pwa-icons.mjs';
 import {readFileSync,writeFileSync,existsSync,mkdtempSync,renameSync,rmSync} from 'node:fs';
 import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -40,9 +41,10 @@ if(!html.includes('src="/client.js"')||!html.includes('Laboratorio locale · Bui
 html=html.replace('src="/client.js"','src="./client.js"').replace('Laboratorio locale · Building Core','Web App · calcolo nel browser · Building Core');
 const csp="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; worker-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'";
 html=html.replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="'+csp+'">');
-html=html.replace('</head>','<meta name="theme-color" content="#245e4b"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><script defer src="./register.js"></script></head>');
+html=html.replace('</head>','<meta name="theme-color" content="#245e4b"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><script defer src="./register.js"></script></head>');
 outputs['index.html']=html;
 for(const name of ['manifest.webmanifest','icon.svg','register.js'])outputs[name]=readFileSync(join(here,name));
+for(const size of [180,192,512])outputs['icon-'+size+'.png']=appIcon(size);
 outputs['THIRD_PARTY_NOTICES.txt']=['@noble/hashes','buffer','base64-js','ieee754'].map(name=>{
   const dir=join(here,'node_modules',name);
   const file=['LICENSE','LICENSE.md','LICENSE.txt'].find(f=>existsSync(join(dir,f)));

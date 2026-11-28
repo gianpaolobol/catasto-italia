@@ -10,6 +10,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
+import struct
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
 
@@ -17,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "apps/web/dist"
 ASSETS = {"index.html", "client.js", "worker.js", "register.js", "sw.js",
           "manifest.webmanifest", "icon.svg", "LICENSE", "RIGHTS_NOTICE.md",
-          "THIRD_PARTY_NOTICES.txt"}
+          "THIRD_PARTY_NOTICES.txt", "icon-180.png", "icon-192.png", "icon-512.png"}
 SCENARIOS = ("fusion", "division", "new_construction", "internal_distribution",
              "destination_change", "enlargement")
 CSP = "default-src 'none'; script-src 'self'; connect-src 'none'; worker-src 'self'"
@@ -43,7 +45,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def run(engine, executable):
+def run(engine, executable, width=390):
     if not __debug__:
         raise RuntimeError("Run without Python optimization; assertions are acceptance gates")
     expect.set_options(timeout=30000)
@@ -54,9 +56,15 @@ def run(engine, executable):
     assets = {f: (DIST / f).read_bytes() for f in ASSETS}
     if any(not data for data in assets.values()):
         raise RuntimeError("Empty static asset")
+    for size in (180, 192, 512):
+        png = assets[f"icon-{size}.png"]
+        assert png[:8] == bytes.fromhex("89504e470d0a1a0a")
+        assert png[12:16] == b"IHDR" and struct.unpack(">II", png[16:24]) == (size, size)
+    manifest = json.loads(assets["manifest.webmanifest"])
+    assert all(any(i["src"] == f"./icon-{size}.png" and i["sizes"] == f"{size}x{size}" for i in manifest["icons"]) for size in (192, 512))
     requests, rejected = [], []
     types = {".js": "text/javascript", ".html": "text/html; charset=utf-8",
-             ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
+             ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png"}
 
     class StaticOnly(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -94,7 +102,8 @@ def run(engine, executable):
             launcher = getattr(playwright, engine)
             browser = launcher.launch(**({"executable_path": executable} if executable else {}))
             result["browserVersion"] = browser.version
-            context = browser.new_context(accept_downloads=True, viewport={"width": 390, "height": 844})
+            result["viewportWidth"] = width
+            context = browser.new_context(accept_downloads=True, viewport={"width": width, "height": 844 if width < 760 else 900})
             unexpected, errors = [], []
             allowed = {url, *(url + name for name in ASSETS)}
 
@@ -121,7 +130,13 @@ def run(engine, executable):
                 expect(control).to_be_enabled()
                 control.click()
 
+            last_download = 0.0
+
             def download(id):
+                nonlocal last_download
+                # Chromium limits bursts of automatic downloads. No retry or assertion removal.
+                time.sleep(max(0, 0.25 - (time.monotonic() - last_download)))
+                last_download = time.monotonic()
                 with page.expect_download() as item:
                     click(id)
                 path = Path(tmp) / item.value.suggested_filename
@@ -176,6 +191,12 @@ def run(engine, executable):
             page.reload(wait_until="load")
             load("fusion")
             assert json.loads(download("download").read_bytes())["state"] == "research_candidate"
+            offline_session = download("save-session")
+            click("download-archive")
+            status("Archivio pronto")
+            offline_archive = download("save-prepared-archive")
+            reopen(offline_session, "Sessione sintetica ripristinata")
+            reopen(offline_archive, "Archivio sintetico verificato e ripristinato")
             assert len(requests) == before, "Offline generated a server request"
             assert not rejected and not unexpected and not errors, (rejected, unexpected, errors)
             result["offline"] = True
@@ -194,5 +215,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
     parser.add_argument("--executable", default=os.environ.get("CATASTO_BROWSER"))
+    parser.add_argument("--width", type=int, choices=(390, 1280), default=390)
     args = parser.parse_args()
-    print(json.dumps(run(args.engine, args.executable), indent=2))
+    print(json.dumps(run(args.engine, args.executable, args.width), indent=2))
