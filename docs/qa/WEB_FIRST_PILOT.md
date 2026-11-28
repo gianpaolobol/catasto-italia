@@ -14,3 +14,6 @@ Decisione del titolare: app reale utilizzabile dal browser, poi iOS/Android, con
 
 ## Evidenze e limiti
 PR #86 integrata dopo 4 job già positivi. Clone runtime bloccato da DNS; lockfile, build e test integrati non eseguiti. Revisione sequenziale della trasformazione; nessun nuovo criterio normativo. Registro centrale mappa/diario 404. Nessuna modifica licenza o backup. V1.0 non validata.
+
+### [Codex] Revisione sequenziale e prova locale del trasporto
+Node 22.16.0, sorgente browser-transport.mjs blob 64999e4c25bd9bc3177c24167b464c6da3099a82: `node --test browser-transport.test.mjs`, 6/6 (5 sottoprove + suite) superate. Worker simulato, no rete, JSON/ZIP, richieste invalide/concorrenza, ID obsoleto, errore e recupero. Blob del test locale 6a3baa010785d019e397c3ccd5fa5354a8c3758b. Correzioni: import Buffer esplicito, cache statica con SHA-256 di ogni asset e nessun fallback per cache mancante, licenze incluse; utilizzare path di rilascio immutabile e non aggiornamenti parziali. Bundle, SHA-256 browser, smoke integrato e lockfile ancora da eseguire/verificare. Nessuna PR nuova finché test locali e gate non consentono CI unica; nessun deploy.

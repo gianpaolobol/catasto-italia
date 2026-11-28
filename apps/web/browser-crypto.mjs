@@ -1,6 +1,6 @@
 // [Codex] Browser adapter for diagnostic SHA-256 only; no signing.
 import {sha256} from '@noble/hashes/sha256';
-import {Buffer} from 'buffer/';
+import {Buffer} from 'buffer/index.js';
 export function createHash(algorithm){
   if(algorithm!=='sha256')throw Error('unsupported_hash');
   const hash=sha256.create();

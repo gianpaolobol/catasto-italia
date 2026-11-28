@@ -25,8 +25,8 @@ const bridge={name:'workbench-browser',setup(b){
   });
 }};
 const options={absWorkingDir:here,bundle:true,write:false,platform:'browser',format:'esm',
-  target:['safari16.4','chrome109','firefox115'],legalComments:'inline',plugins:[bridge],
-  alias:{'node:crypto':join(here,'browser-crypto.mjs'),'node:buffer':'buffer/'},
+  target:['safari16.4','chrome109','firefox115'],legalComments:'inline',banner:{js:'/*! Copyright (c) 2026 Gian Paolo Franceschini. All rights reserved. See LICENSE and THIRD_PARTY_NOTICES.txt. */'},plugins:[bridge],
+  alias:{'node:crypto':join(here,'browser-crypto.mjs'),'node:buffer':'buffer/index.js'},
   inject:[join(here,'browser-buffer.mjs')],metafile:true,logLevel:'warning'};
 const outputs={};
 for(const [name,entry] of [['client.js',join(src,'client.js')],['worker.js',join(here,'worker.mjs')]]){
@@ -49,20 +49,33 @@ outputs['THIRD_PARTY_NOTICES.txt']=['@noble/hashes','buffer','base64-js','ieee75
   if(!file)throw Error('Missing dependency license: '+name);
   return name+'\n'+readFileSync(join(dir,file),'utf8');
 }).join('\n\n');
-const assets=Object.keys(outputs).sort(),hash=createHash('sha256');
-for(const name of assets)hash.update(name).update(outputs[name]);
-const revision=hash.digest('hex');
-outputs['sw.js']=`// [Codex] Cache only static assets, never practice data.
+for(const name of ['LICENSE','RIGHTS_NOTICE.md'])outputs[name]=readFileSync(join(root,name));
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+const assets=Object.keys(outputs).sort(),assetHashes=Object.fromEntries(assets.map(name=>['./'+name,sha(outputs[name])]));
+const revision=sha(JSON.stringify(assetHashes));
+outputs['sw.js']=`// [Codex] Cache only verified static assets, never practice data.
 const prefix='catasto-static:'+self.registration.scope+':',key=prefix+${JSON.stringify(revision)};
-const urls=${JSON.stringify(assets.map(n=>'./'+n))}.map(p=>new URL(p,self.registration.scope).href);
+const assetHashes=${JSON.stringify(assetHashes)};
+const hashes=new Map(Object.entries(assetHashes).map(([p,h])=>[new URL(p,self.registration.scope).href,h]));
 const home=new URL('./',self.registration.scope).href,index=new URL('./index.html',home).href;
-self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(urls))));
+const hex=bytes=>Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const c=await caches.open(key);
+  try{
+    for(const [url,hash] of hashes){
+      const response=await fetch(url,{cache:'reload',credentials:'same-origin',redirect:'error'});
+      if(!response.ok||hex(await crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer()))!==hash)
+        throw Error('static_asset_integrity_failed');
+      await c.put(url,response);
+    }
+  }catch(error){await caches.delete(key);throw error;}
+})()));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==key).map(k=>caches.delete(k))))));
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET')return;
   const url=e.request.url===home?index:e.request.url;
-  if(!urls.includes(url))return;
-  e.respondWith(caches.open(key).then(async c=>(await c.match(url))??fetch(e.request)));
+  if(!hashes.has(url))return;
+  e.respondWith(caches.open(key).then(async c=>(await c.match(url))??new Response('Asset unavailable. Reload online after update.',{status:503})));
 });
 `;
 const stage=mkdtempSync(join(here,'.web-stage-'));
